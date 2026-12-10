@@ -1,0 +1,32 @@
+name: Retriever
+options:
+  deploymentTarget:
+    macOS: '14.0'
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    MACOSX_DEPLOYMENT_TARGET: '14.0'
+    MARKETING_VERSION: '0.2.1'
+    CURRENT_PROJECT_VERSION: '4'
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_HARDENED_RUNTIME: YES
+    GENERATE_INFOPLIST_FILE: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    COMBINE_HIDPI_IMAGES: YES
+targets:
+  Retriever:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/Retriever
+      - Resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.retriever.app
+        PRODUCT_NAME: Retriever
+        INFOPLIST_FILE: Release/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Release/Retriever.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) APP_STORE_BUILD'
+        LD_RUNPATH_SEARCH_PATHS: '$(inherited) @executable_path/../Frameworks'
+    scheme:
+      gatherCoverageData: false

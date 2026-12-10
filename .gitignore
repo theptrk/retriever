@@ -1,0 +1,10 @@
+.build/
+dist/
+.DS_Store
+
+*.xcuserstate
+xcuserdata/
+
+# Local notes and publisher-specific export configuration
+libra-coffee.md
+Release/ExportOptions.plist
