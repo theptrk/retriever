@@ -61,4 +61,68 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(loaded.entries.map(\.path), entries.map(\.path))
         XCTAssertNotNil(loaded.refreshed["Applications"])
     }
+    func testInitialsTyposAliasesAndExactPriority() {
+        let chrome = SearchEntry(path: "/Applications/Chrome.app", name: "Google Chrome", scope: .applications, aliases: ["Chrome"])
+        let calculator = SearchEntry(path: "/Applications/Calculator.app", name: "Calculator", scope: .applications)
+        XCTAssertEqual(SearchEngine.results([chrome], query: "gc", scope: nil).map(\.name), ["Google Chrome"])
+        XCTAssertEqual(SearchEngine.results([chrome], query: "chorme", scope: nil).map(\.name), ["Google Chrome"])
+        XCTAssertTrue(SearchEngine.results([chrome], query: "zzzzz", scope: nil).isEmpty)
+        XCTAssertEqual(SearchEngine.score(chrome, query: "chrome"), 500)
+        let exact = SearchEntry(path: "/Applications/Cal.app", name: "Cal", scope: .applications)
+        let history = [SearchEngine.usageKey("cal", calculator.path): UseRecord(count: 100, lastUsed: Date())]
+        XCTAssertEqual(SearchEngine.results([calculator, exact], query: "cal", scope: nil, usage: history).first?.name, "Cal")
+        let calendar = SearchEntry(path: "/Applications/Calendar.app", name: "Calendar", scope: .applications)
+        let learned = [SearchEngine.usageKey("cal", calendar.path): UseRecord(count: 3, lastUsed: Date())]
+        XCTAssertEqual(SearchEngine.results([calculator, calendar], query: "cal", scope: nil, usage: learned).first?.name, "Calendar")
+        XCTAssertEqual(SearchEngine.results([calculator, calendar], query: "cal", scope: nil).first?.name, "Calculator")
+    }
+    func testHighlightAndOldIndexCompatibility() throws {
+        let name = "Café Notes"
+        XCTAssertEqual(SearchEngine.highlightRanges(in: name, query: "cafe").map { String(name[$0]) }, ["Café"])
+        let app = "Google Chrome"
+        XCTAssertEqual(SearchEngine.highlightRanges(in: app, query: "gc").map { String(app[$0]) }, ["G", "C"])
+        let old = Data(#"{"entries":[{"path":"/Applications/Example.app","name":"Example","scope":"Applications"}],"refreshed":{}}"#.utf8)
+        let loaded = try JSONDecoder().decode(IndexSnapshot.self, from: old)
+        XCTAssertEqual(loaded.entries.first?.name, "Example")
+        XCTAssertNil(loaded.usage)
+    }
+    func testBundleDisplayNameRetainsFilenameAlias() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("InternalName.app/Contents")
+        try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        let data = try PropertyListSerialization.data(fromPropertyList: ["CFBundleDisplayName": "Friendly App", "CFBundleName": "InternalName", "CFBundleIdentifier": "test.retriever.fixture"], format: .xml, options: 0)
+        try data.write(to: app.appendingPathComponent("Info.plist"))
+        let scan = SearchEngine.scan(.applications, roots: [root])
+        XCTAssertEqual(scan.entries.first?.name, "Friendly App")
+        XCTAssertEqual(SearchEngine.results(scan.entries, query: "internalname", scope: nil).first?.name, "Friendly App")
+    }
+    @MainActor func testSelectedActionsAndLocalRanking() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
+        try Data("Preview fixture".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let model = SearchModel()
+        model.persistChanges = false
+        model.snapshot = IndexSnapshot(entries: [SearchEntry(path: file.path, name: "Example", scope: .downloads)])
+        model.query = "example"
+        var opened: URL?, revealed: URL?
+        var copied: String?
+        model.writePath = { copied = $0 }
+        model.copyPath()
+        XCTAssertEqual(copied, file.path)
+        model.launchURL = { opened = $0; return true }
+        model.revealURL = { revealed = $0 }
+        model.open()
+        XCTAssertEqual(opened, file)
+        XCTAssertEqual(model.snapshot.usage?[SearchEngine.usageKey("example", file.path)]?.count, 1)
+        model.open(reveal: true)
+        XCTAssertEqual(revealed, file)
+        model.resetRanking()
+        XCTAssertNil(model.snapshot.usage)
+        model.query = ""
+        opened = nil
+        model.open()
+        XCTAssertNil(opened)
+        XCTAssertEqual(model.panelHeight, 208)
+    }
 }

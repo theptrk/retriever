@@ -29,6 +29,15 @@ Treat `.app` bundles as single applications. Do not index their internal files a
 
 Use native APIs for the menu-bar item, panel, global shortcut, filesystem scanning, file icons, opening files, and revealing results in Finder. Handle a keyboard-shortcut conflict explicitly.
 
+## Interaction polish
+
+- Collapse to a short empty panel; grow downward for results with the search field stationary and keep the panel within the current screen.
+- Emphasize matching characters, keep hover distinct from keyboard selection, and show compact type/location metadata. Reveal full paths on demand and distinguish duplicate names.
+- Show Open and Actions only with a selected result. Offer Command–K actions, Command–Y Quick Look, Reveal in Finder, Copy Path, and resettable local ranking.
+- Support app initials and limited typo tolerance, keeping exact matches ahead of usage-based ranking. Keep blank queries empty regardless of history.
+- Put counts and refresh timestamps in an Index popover. No-match states should offer Search All and scope-specific refresh. Explain permission failures and retain the working index on complete failure.
+- Verify focus restoration, anchored sizing, preview behavior, light/dark appearance, and reduced motion/transparency.
+
 ## Bugs to prevent
 
 A previous implementation correctly returned **Doing Pages** from the search function but displayed **Activity Monitor** after filtering.

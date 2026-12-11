@@ -36,11 +36,14 @@ Download both release assets into the same folder before running that command. T
 | Select a result | Up / Down |
 | Open selected result | Return, or click it |
 | Reveal selected result in Finder | Command–Return |
-| Close panel | Escape |
+| Close panel / dismiss actions | Escape |
+| Contextual actions | Command–K |
+| Quick Look preview | Command–Y |
+| Copy full path / reset learned ranking | Actions menu |
 | Restrict search | All / Applications / Downloads |
-| Rebuild an index | Refresh index → Applications or Downloads |
+| Rebuild an index | Index → Refresh next to Applications or Downloads |
 
-The panel starts with **“Type to find an app or download.”** Results appear only after a non-whitespace character is entered. Clearing the query hides them again; scope and refresh controls remain available.
+The panel starts with **“Type to find an app or download.”** Results appear only after a non-whitespace character is entered. Clearing the query hides them again; scope and refresh controls remain available. The panel expands downward to fit results, keeping the search field stationary. Names highlight matching characters; paths appear on hover, in Actions, or alongside duplicate names. Downloads show file type, size, and modification date after refreshing their index.
 
 The first launch indexes `/Applications`, `/System/Applications`, `~/Applications`, and `~/Downloads`. Downloads includes nested folders. Hidden files and package internals are skipped; application bundles are treated as single results.
 
@@ -48,11 +51,11 @@ Later launches reuse the saved index. **Refresh after installing, moving, or del
 
 ## How search works
 
-Retriever scans directories using Foundation’s `FileManager`, then searches the in-memory index. It matches filenames, ignoring case and accents. Every query word must occur in the name. Exact matches rank first, followed by prefixes and other substring matches, with alphabetical ordering to break ties. Up to 80 results are displayed.
+Retriever scans directories using Foundation’s `FileManager`, then searches the in-memory index. It matches filenames, ignoring case and accents. For normal filename matches, every query word must occur in the name. Exact names and aliases rank first, followed by prefixes and other substring matches. Application searches also support initials (`gc` for Google Chrome) and one-edit typos in words of four or more characters (`chorme` for Chrome). Typo matching is deliberately limited to applications. Within each matching tier, locally stored frequency and recency for that query rank the applications or files you actually open; alphabetical ordering breaks remaining ties. Exact matches always outrank learned preferences. Reset learning in Actions or Index. Up to 80 results are displayed.
 
-The current application name comes from the `.app` filename without its extension. Finder-localized names and bundle display-name aliases are not indexed separately. There is no fuzzy matching or file-content search.
+Application indexing uses the bundle display name or Finder-visible name, retaining the bundle filename and bundle name as searchable aliases. There is no file-content search. After upgrading from 0.2.x, refresh both indexes once to populate display-name aliases and file metadata.
 
-The index is stored at `~/Library/Application Support/Retriever/index.json`. Scanning runs in the background. A completely failed scan retains the previous index; partial failures display an error and keep the readable results. The app does not upload your index or filenames.
+The index is stored at `~/Library/Application Support/Retriever/index.json`. Scanning runs in the background. A completely failed scan retains the previous index; partial failures display an error and keep the readable results. The app does not upload your index, filenames, or ranking history. The Index popover shows counts, refresh timestamps, and manual refresh buttons. No-match results offer Search All and a scope-specific refresh; access errors are distinguished from an empty folder.
 
 ## Build from source
 
@@ -70,9 +73,10 @@ The script builds for your Mac’s architecture and creates an ad-hoc signed app
 ```sh
 swift test
 python3 scripts/verify-search-rendering.py
+python3 scripts/verify-interactions.py
 ```
 
-The rendering check needs a macOS graphical session, Python 3, and the Swift compiler. It renders the old and current result views and uses Apple Vision OCR to assert their displayed labels. It saves before-and-after images in a temporary directory.
+The rendering and interaction checks need a macOS graphical session, Python 3, and the Swift compiler. The rendering check reads the v0.2.1 Git tag to reconstruct the original stale-label bug, then uses Apple Vision OCR on current light, dark, and reduced-transparency views. Fetch tags first if using a shallow checkout. The interaction check exercises the production keyboard handler, anchored panel sizing, action dismissal, native PDF preview, and open/reveal dispatch with isolated fixtures. Both checks avoid changing the real index. Images are saved in temporary directories.
 
 ## Code organization
 
@@ -82,12 +86,15 @@ The rendering check needs a macOS graphical session, Python 3, and the Swift com
 | `Sources/Retriever/SearchIndex.swift` | Directory scanning, index models, matching and ranking |
 | `Tests/RetrieverTests/SearchTests.swift` | Search, scanning and persistence tests |
 | `scripts/build-app.sh` | Local app packaging |
-| `scripts/verify-search-rendering.py` | Reproduces and checks the stale-result UI regression |
+| `scripts/verify-search-rendering.py` | Rendered regression, empty states, actions, recovery, light/dark and accessibility checks |
+| `scripts/verify-interactions.py` | Keyboard routing, sizing, preview and selected-item actions |
 | `project.yml`, `Release/`, `Resources/` | Optional XcodeGen/App Store sandbox configuration, metadata and icons |
 
-“Native macOS APIs” means Apple’s platform frameworks: **SwiftUI** for the interface, **AppKit** for the menu bar, windows, icons and opening files, **Foundation** for filesystem access, and **Carbon** for the global keyboard shortcut.
+“Native macOS APIs” means Apple’s platform frameworks: **SwiftUI** for the interface, **AppKit** for the menu bar, windows, icons and opening files, **Foundation** for filesystem access, **Carbon** for the global keyboard shortcut, and **Quick Look** for native file previews.
 
 The optional App Store build uses folder pickers and security-scoped bookmarks instead of the local build’s direct folder access. To archive it, install XcodeGen and run `RETRIEVER_TEAM_ID=YOUR_TEAM_ID ./scripts/archive-testflight.sh`, configuring your own bundle ID and signing account as appropriate. GitHub downloads do not require TestFlight or an invitation.
+
+![Retriever compact search](verification/polish-search-dark.png)
 
 ## The stale-result bug and its regression check
 

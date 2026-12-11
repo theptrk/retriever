@@ -25,29 +25,40 @@
         } else if ["EMPTY", "WHITESPACE", "CLEARED"].contains(phase) {
             precondition(model.results.isEmpty)
             precondition(text.contains("Type to find an app or download"))
-            precondition(!text.contains("No matching items"))
+            precondition(!text.contains("No matches"))
             for entry in model.snapshot.entries { precondition(!text.contains(entry.name)) }
-            precondition(text.contains("Refresh index") && text.contains("Applications") && text.contains("Downloads"))
+            precondition(text.contains("Index") && text.contains("Applications") && text.contains("Downloads"))
         } else if phase == "FIRST" {
             precondition(!model.results.isEmpty && text.contains("Doing Pages"))
         } else if phase == "MISSING" {
-            precondition(model.results.isEmpty && text.contains("No matching items"))
+            precondition(model.results.isEmpty && text.contains("No matches"))
         }
         try! bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "OUTPUT_DIR/VARIANT-\(phase).png"))
     }
     func runStep(_ index: Int) {
-        guard index < steps.count else { NSApp.terminate(nil); return }
+        guard index < steps.count else { finish(); return }
         model.query = steps[index].1
+        if "VARIANT" != "Original" {
+            window.setContentSize(NSSize(width: 640, height: MODEL_HEIGHT))
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             self.inspect(self.steps[index].0)
             self.runStep(index + 1)
         }
     }
+    func finish() {
+        EXTRA_CHECKS
+        NSApp.terminate(nil)
+    }
+    EXTRA_METHODS
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 680, height: 540), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Retriever VARIANT Reproduction"
-        window.contentView = NSHostingView(rootView: SearchView(model: model))
+        let host = NSHostingView(rootView: SearchView(model: model)
+            .environment(\.colorScheme, "VARIANT" == "Dark" ? .dark : .light))
+        host.sizingOptions = []
+        window.contentView = host
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         runStep(0)
