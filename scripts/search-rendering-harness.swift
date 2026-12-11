@@ -1,33 +1,47 @@
 @MainActor final class ReproDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow!
     let model = SearchModel()
+    var steps: [(String, String)] {
+        "VARIANT" == "Original" ? [("BEFORE", "a"), ("AFTER", "Doing")] :
+            [("EMPTY", ""), ("WHITESPACE", "   "), ("FIRST", "D"), ("AFTER", "Doing"), ("CLEARED", ""), ("MISSING", "zzzzmissing")]
+    }
     func inspect(_ phase: String) {
-        print("PHASE", phase, "RESULTS", model.results.map(\.name))
-        func walk(_ object: Any, _ depth: Int) {
-            guard depth < 20, let ax = object as? NSAccessibilityProtocol else { return }
-            print(String(repeating: " ", count: depth), ax.accessibilityRole()?.rawValue ?? "?", ax.accessibilityLabel() ?? "", ax.accessibilityValue() ?? "")
-            for child in ax.accessibilityChildren() ?? [] { walk(child, depth + 1) }
-        }
         let view = window.contentView!
         view.layoutSubtreeIfNeeded()
         view.display()
-        if let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-            view.cacheDisplay(in: view.bounds, to: bitmap)
-            if phase == "AFTER", let cgImage = bitmap.cgImage {
-                let request = VNRecognizeTextRequest()
-                request.recognitionLevel = .accurate
-                try! VNImageRequestHandler(cgImage: cgImage).perform([request])
-                let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-                print("RENDERED TEXT", text)
-                precondition(model.results.map(\.name) == ["Doing Pages"])
-                let expected = "VARIANT" == "Original" ? "Activity Monitor" : "Doing Pages"
-                precondition(text.contains(expected), "Expected rendered result: " + expected)
-                let unexpected = "VARIANT" == "Original" ? "Doing Pages" : "Activity Monitor"
-                precondition(!text.contains(unexpected), "Unexpected rendered result: " + unexpected)
-            }
-            try! bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "OUTPUT_DIR/VARIANT-\(phase).png"))
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { fatalError("No rendered bitmap") }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        guard let cgImage = bitmap.cgImage else { fatalError("No rendered image") }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        try! VNImageRequestHandler(cgImage: cgImage).perform([request])
+        let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        print("PHASE", phase, "RESULTS", model.results.map(\.name), "RENDERED", text)
+        if phase == "AFTER" {
+            precondition(model.results.map(\.name) == ["Doing Pages"])
+            let expected = "VARIANT" == "Original" ? "Activity Monitor" : "Doing Pages"
+            let unexpected = "VARIANT" == "Original" ? "Doing Pages" : "Activity Monitor"
+            precondition(text.contains(expected) && !text.contains(unexpected))
+        } else if ["EMPTY", "WHITESPACE", "CLEARED"].contains(phase) {
+            precondition(model.results.isEmpty)
+            precondition(text.contains("Type to find an app or download"))
+            precondition(!text.contains("No matching items"))
+            for entry in model.snapshot.entries { precondition(!text.contains(entry.name)) }
+            precondition(text.contains("Refresh index") && text.contains("Applications") && text.contains("Downloads"))
+        } else if phase == "FIRST" {
+            precondition(!model.results.isEmpty && text.contains("Doing Pages"))
+        } else if phase == "MISSING" {
+            precondition(model.results.isEmpty && text.contains("No matching items"))
         }
-        walk(view, 0)
+        try! bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "OUTPUT_DIR/VARIANT-\(phase).png"))
+    }
+    func runStep(_ index: Int) {
+        guard index < steps.count else { NSApp.terminate(nil); return }
+        model.query = steps[index].1
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+            self.inspect(self.steps[index].0)
+            self.runStep(index + 1)
+        }
     }
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -36,10 +50,7 @@
         window.contentView = NSHostingView(rootView: SearchView(model: model))
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.inspect("BEFORE")
-            self.model.query = "Doing"
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.inspect("AFTER"); NSApp.terminate(nil) }
-        }
+        runStep(0)
     }
 }
 MainActor.assumeIsolated {

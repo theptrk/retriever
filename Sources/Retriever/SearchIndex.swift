@@ -24,12 +24,13 @@ struct IndexSnapshot: Codable, Sendable {
 enum SearchEngine {
     static func results(_ entries: [SearchEntry], query: String, scope: SearchScope?) -> [SearchEntry] {
         let terms = query.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current).split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !terms.isEmpty else { return [] }
         return entries.compactMap { entry -> (SearchEntry, Int)? in
             guard scope == nil || entry.scope == scope else { return nil }
             let name = entry.name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
             guard terms.allSatisfy({ name.contains($0) }) else { return nil }
             let joined = terms.joined(separator: " ")
-            let score = terms.isEmpty ? 0 : name == joined ? 3 : name.hasPrefix(joined) ? 2 : 1
+            let score = name == joined ? 3 : name.hasPrefix(joined) ? 2 : 1
             return (entry, score)
         }.sorted {
             if $0.1 != $1.1 { return $0.1 > $1.1 }

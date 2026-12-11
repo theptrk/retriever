@@ -46,6 +46,15 @@ final class SearchTests: XCTestCase {
         let match = try XCTUnwrap(SearchEngine.results(scan.entries, query: "doing", scope: .applications).first)
         XCTAssertEqual(URL(fileURLWithPath: match.path).resolvingSymlinksInPath(), app.resolvingSymlinksInPath())
     }
+    func testBlankQueryHidesResultsAcrossScopes() {
+        for scope: SearchScope? in [nil, .applications, .downloads] {
+            for query in ["", " ", "\t\n", "\u{00A0}"] {
+                XCTAssertTrue(SearchEngine.results(entries, query: query, scope: scope).isEmpty)
+            }
+        }
+        XCTAssertFalse(SearchEngine.results(entries, query: "c", scope: nil).isEmpty)
+        XCTAssertTrue(SearchEngine.results(entries, query: "", scope: nil).isEmpty)
+    }
     func testSavedIndexRoundTrip() throws {
         let saved = IndexSnapshot(entries: entries, refreshed: ["Applications": Date()])
         let loaded = try JSONDecoder().decode(IndexSnapshot.self, from: JSONEncoder().encode(saved))

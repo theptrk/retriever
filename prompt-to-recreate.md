@@ -10,6 +10,7 @@ Build **Retriever**, a native macOS menu-bar application for quickly finding and
 
 - A menu-bar icon that opens a search panel.
 - A global **Option–Space** shortcut that toggles the panel.
+- Start with an empty state: **“Type to find an app or download.”** Show no results for empty or whitespace-only queries, and hide results again when the query is cleared. Keep scope and refresh controls visible.
 - Search scopes: **All**, **Applications**, **Downloads**.
 - Explicit controls to refresh the Applications and Downloads indexes independently.
 - Index `/Applications`, `/System/Applications`, `~/Applications`, and `~/Downloads`.

@@ -40,6 +40,8 @@ Download both release assets into the same folder before running that command. T
 | Restrict search | All / Applications / Downloads |
 | Rebuild an index | Refresh index → Applications or Downloads |
 
+The panel starts with **“Type to find an app or download.”** Results appear only after a non-whitespace character is entered. Clearing the query hides them again; scope and refresh controls remain available.
+
 The first launch indexes `/Applications`, `/System/Applications`, `~/Applications`, and `~/Downloads`. Downloads includes nested folders. Hidden files and package internals are skipped; application bundles are treated as single results.
 
 Later launches reuse the saved index. **Refresh after installing, moving, or deleting files.** If Option–Space is already used by another app, use the menu bar or free the shortcut.

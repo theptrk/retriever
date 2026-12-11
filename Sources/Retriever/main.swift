@@ -105,6 +105,7 @@ struct SearchView: View {
     @FocusState private var focused: Bool
     var body: some View {
         let results = model.results
+        let hasQuery = model.query.contains { !$0.isWhitespace }
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -128,7 +129,12 @@ struct SearchView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(spacing: 3) {
-                        if results.isEmpty {
+                        if !hasQuery {
+                            VStack(spacing: 12) {
+                                Image(systemName: "magnifyingglass").font(.system(size: 30)).foregroundStyle(.secondary)
+                                Text("Type to find an app or download.").font(.headline)
+                            }.frame(maxWidth: .infinity).padding(.vertical, 80)
+                        } else if results.isEmpty {
                             VStack(spacing: 12) {
                                 Image(systemName: model.indexing.isEmpty ? "tray" : "arrow.trianglehead.2.clockwise.rotate.90").font(.system(size: 30)).foregroundStyle(.secondary)
                                 Text(model.indexing.isEmpty ? "No matching items" : "Building your index…").font(.headline)
