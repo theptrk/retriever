@@ -3,7 +3,7 @@
     let model = SearchModel()
     var steps: [(String, String)] {
         "VARIANT" == "Original" ? [("BEFORE", "a"), ("AFTER", "Doing")] :
-            [("EMPTY", ""), ("WHITESPACE", "   "), ("FIRST", "D"), ("AFTER", "Doing"), ("CLEARED", ""), ("MISSING", "zzzzmissing")]
+            [("EMPTY", ""), ("WHITESPACE", "   "), ("FIRST", "D"), ("AFTER", "Doing"), ("CLEARED", ""), ("MISSING", "zzzzmissing"), ("CHROME_ALL", "chrome"), ("CHROME_APPS", "chrome"), ("CHROME_DOWNLOADS", "chrome"), ("DOWNLOAD_FILE", "__init__"), ("APPS_EXCLUDE_FILE", "__init__"), ("CHROME_RETURN", "chrome")]
     }
     func inspect(_ phase: String) {
         let view = window.contentView!
@@ -17,14 +17,37 @@
         try! VNImageRequestHandler(cgImage: cgImage).perform([request])
         let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
         print("PHASE", phase, "RESULTS", model.results.map(\.name), "RENDERED", text)
-        if phase == "AFTER" {
+        try! bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "OUTPUT_DIR/VARIANT-\(phase).png"))
+        fflush(stdout)
+        if phase.hasPrefix("CHROME") || ["DOWNLOAD_FILE", "APPS_EXCLUDE_FILE"].contains(phase) {
+            let expected: [String]
+            switch phase {
+            case "CHROME_ALL": expected = ["Google Chrome", "chrome-installer.dmg"]
+            case "CHROME_APPS", "CHROME_RETURN": expected = ["Google Chrome"]
+            case "CHROME_DOWNLOADS": expected = ["chrome-installer.dmg"]
+            case "DOWNLOAD_FILE": expected = ["__init__.py"]
+            default: expected = []
+            }
+            precondition(Set(model.results.map(\.name)) == Set(expected))
+            for name in expected {
+                // Vision splits the highlighted underscores/extension; the exact model
+                // filename plus the row's file metadata distinguishes it from query text.
+                if name == "__init__.py" {
+                    precondition(text.contains("PY") && text.contains("Downloads") && text.lowercased().contains("init"))
+                } else { precondition(text.contains(name), "Missing rendered result " + name) }
+            }
+            for name in ["Google Chrome", "chrome-installer.dmg", "__init__.py"] where !expected.contains(name) {
+                precondition(!text.contains(name), "Stale or wrong-scope rendered result " + name)
+                if name == "__init__.py" { precondition(!text.contains("PY"), "Download row leaked into another scope") }
+            }
+        } else if phase == "AFTER" {
             precondition(model.results.map(\.name) == ["Doing Pages"])
             let expected = "VARIANT" == "Original" ? "Activity Monitor" : "Doing Pages"
             let unexpected = "VARIANT" == "Original" ? "Doing Pages" : "Activity Monitor"
             precondition(text.contains(expected) && !text.contains(unexpected))
         } else if ["EMPTY", "WHITESPACE", "CLEARED"].contains(phase) {
             precondition(model.results.isEmpty)
-            precondition(text.contains("Type to find an app or download"))
+            precondition(text.contains("Type to find an app or file"))
             precondition(!text.contains("No matches"))
             for entry in model.snapshot.entries { precondition(!text.contains(entry.name)) }
             precondition(text.contains("Index") && text.contains("Applications") && text.contains("Downloads"))
@@ -33,10 +56,15 @@
         } else if phase == "MISSING" {
             precondition(model.results.isEmpty && text.contains("No matches"))
         }
-        try! bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "OUTPUT_DIR/VARIANT-\(phase).png"))
     }
     func runStep(_ index: Int) {
         guard index < steps.count else { finish(); return }
+        switch steps[index].0 {
+        case "CHROME_ALL": model.scope = nil
+        case "CHROME_APPS", "APPS_EXCLUDE_FILE", "CHROME_RETURN": model.scope = .applications
+        case "CHROME_DOWNLOADS", "DOWNLOAD_FILE": model.scope = .downloads
+        default: break
+        }
         model.query = steps[index].1
         if "VARIANT" != "Original" {
             window.setContentSize(NSSize(width: 640, height: MODEL_HEIGHT))

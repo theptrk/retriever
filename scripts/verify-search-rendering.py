@@ -26,6 +26,8 @@ for variant in ["Original", "Fixed", "Dark", "Accessible"]:
         assert needle in code, "Update reproduction transform after SearchView refactoring"
         code = code.replace(needle, "ForEach(Array(model.results.enumerated()), id: \\.element.id) { index, entry in")
         code = code.replace(".id(entry.id)", ".id(index)")
+    if variant != "Original":
+        code = code.replace('scope: .applications) }', 'scope: .applications) } + [SearchEntry(path: "/Downloads/__init__.py", name: "__init__.py", scope: .downloads), SearchEntry(path: "/Downloads/chrome-installer.dmg", name: "chrome-installer.dmg", scope: .downloads)]', 1)
     if variant == "Accessible":
         code = code.replace('@Environment(\\.accessibilityReduceTransparency) private var reduceTransparency', 'private let reduceTransparency = true')
         code = code.replace('@Environment(\\.accessibilityReduceMotion) private var reduceMotion', 'private let reduceMotion = true')
@@ -36,9 +38,21 @@ for variant in ["Original", "Fixed", "Dark", "Accessible"]:
         model.query = "Doing"
         renderExtra(SearchView(model: model).actions, name: "Actions", expected: ["Doing Pages", "Reveal in Finder", "Quick Look", "Copy Path", "Reset Learned Ranking"])
         renderExtra(SearchView(model: model).indexStatus, name: "Index", expected: ["Search index", "Applications", "Downloads", "Refresh", "Reset Learned Ranking"])
+        renderExtra(RetrieverSettings(model: model).frame(width: 570, height: 790), name: "Settings", expected: ["Search Locations", "Applications", "Downloads", "Desktop", "Documents", "Add Folder", "Learn from what I open", "Reset Learned Ranking"])
         model.query = "missing"
         model.scope = .downloads
         renderExtra(SearchView(model: model), name: "Recovery", expected: ["No matches in Downloads", "Search All", "Refresh Downloads"])
+        model.enterClipboard()
+        renderExtra(SearchView(model: model), name: "ClipboardEmpty", expected: ["Clipboard History", "Save Clipboard", "No saved items"])
+        model.persistChanges = false
+        let board = NSPasteboard.withUniqueName()
+        model.pasteboard = board
+        board.clearContents()
+        board.setString("Example copied text", forType: .string)
+        model.saveClipboardItem()
+        renderExtra(SearchView(model: model), name: "ClipboardResults", expected: ["Clipboard History", "Save Clipboard", "Example copied text"])
+        board.releaseGlobally()
+
     '''
     extra_methods = "" if variant == "Original" else '''
     func renderExtra<V: View>(_ view: V, name: String, expected: [String]) {
@@ -59,6 +73,6 @@ for variant in ["Original", "Fixed", "Dark", "Accessible"]:
     rendered_footer = footer.replace("EXTRA_CHECKS", extra_checks).replace("EXTRA_METHODS", extra_methods)
     main.write_text("import Vision\n" + code + "\nfinal class CommandPanel: NSPanel {}\n" + rendered_footer.replace("MODEL_HEIGHT", "540" if variant == "Original" else "model.panelHeight").replace("VARIANT", variant).replace("OUTPUT_DIR", str(out)))
     binary = folder / "check"
-    subprocess.run(["swiftc", "-o", str(binary), str(main), str(repo / "Sources/Retriever/SearchIndex.swift")], check=True)
+    subprocess.run(["swiftc", "-o", str(binary), str(main), str(repo / "Sources/Retriever/SearchIndex.swift"), str(repo / "Sources/Retriever/ClipboardHistory.swift")], check=True)
     subprocess.run([str(binary)], check=True, timeout=30)
 print(f"PASS: original stale label reproduced; fixed label verified. Images: {out}")

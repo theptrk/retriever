@@ -12,4 +12,12 @@ Verification:
 
 Screenshots: [compact empty](polish-empty.png), [search in dark mode](polish-search-dark.png), [actions](polish-actions.png), [recovery](polish-recovery.png).
 
-Upgrading from 0.2.x: refresh Applications and Downloads once to populate display names, aliases and file metadata. Ranking remains on the local Mac. This release is distributed via GitHub, not uploaded to TestFlight.
+Upgrading from 0.2.x: refresh Applications and Downloads once to populate display names, aliases and file metadata. Ranking remains on the local Mac. This release is distributed via GitHub. TestFlight 0.3.0 (6) was uploaded and submitted; its last verified external status on December 10 was Waiting for Review.
+
+## Mixed-scope regression verification — December 10, 2026
+
+The installed /Applications/Retriever.app and Patrick’s TestFlight screenshot both identify 0.2.0 (3), which predates these fixes. The renamed listing does not update that binary.
+
+Expanded the production SearchView rendering harness with mixed app/download fixtures and transitions through All → Applications → Downloads → Applications. It verifies Chrome app versus installer results, finding __init__.py in Downloads, excluding it from Applications, and returning to Chrome without stale labels. All light, dark, and reduced-motion/transparency variants passed; all 11 XCTest cases passed again. Vision splits highlighted underscores, so that filename uses an exact model assertion plus rendered file metadata; its captured row was also visually inspected.
+
+These are in-process rendered-view fixture checks, not real-account sandbox permission checks or target-Mac installation verification. The original reconstructed stale-row implementation still reproduces the wrong visible label. Logs: /tmp/retriever-scope-tests.log and /tmp/retriever-scope-render.log on the development Mac.

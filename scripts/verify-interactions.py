@@ -20,6 +20,7 @@ harness = r'''
     var top: CGFloat = 0
     var opened: URL?
     var revealed: URL?
+    let board = NSPasteboard.withUniqueName()
     func key(_ code: UInt16, _ flags: NSEvent.ModifierFlags = []) {
         let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0,
             windowNumber: driver.panel.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!
@@ -27,6 +28,7 @@ harness = r'''
     }
     func later(_ block: @escaping @MainActor @Sendable () -> Void) { DispatchQueue.main.asyncAfter(deadline: .now() + 1, execute: block) }
     func start() {
+        driver.model.pasteboard = board
         later {
             self.driver.model.message = ""
             self.driver.resizePanel()
@@ -92,12 +94,47 @@ harness = r'''
                     self.later {
                         precondition(self.driver.model.results.isEmpty)
                         precondition(self.driver.panel.frame.height == 208)
-                        self.key(53)
+                        self.key(UInt16(kVK_ANSI_Comma), .command)
                         precondition(!self.driver.panel.isVisible)
-                        print("PASS: focus, anchored resizing, navigation, actions, native PDF preview, open/reveal dispatch, ranking reset, reopen, Escape")
-                        NSApp.terminate(nil)
+                        let settings = NSApp.windows.first { $0.title == "Retriever Settings" }
+                        precondition(settings?.isVisible == true, "Command-Comma did not open Settings")
+                        settings?.close()
+                        self.checkClipboard()
                     }
                 }
+            }
+        }
+    }
+    func checkClipboard() {
+        driver.showSearch()
+        driver.model.query = SearchModel.clipboardCommand
+        key(36)
+        precondition(driver.model.showingClipboard)
+        board.clearContents()
+        board.setString("Older fixture", forType: .string)
+        later {
+            precondition(self.driver.model.clipboardEntries.isEmpty, "Copying must not save in the background")
+            precondition(self.driver.panel.firstResponder is NSTextView, "Clipboard field must receive focus")
+            self.driver.model.saveClipboardItem()
+            self.board.clearContents()
+            self.board.setString("Newer fixture", forType: .string)
+            self.driver.model.saveClipboardItem()
+            precondition(self.driver.model.clipboardResults.map(\.text) == ["Newer fixture", "Older fixture"])
+            self.driver.model.query = "older"
+            precondition(self.driver.model.clipboardResults.map(\.text) == ["Older fixture"])
+            self.driver.model.query = ""
+            self.later {
+                self.key(125)
+                self.key(36)
+                precondition(self.board.string(forType: .string) == "Older fixture")
+                precondition(!self.driver.panel.isVisible)
+                self.driver.showSearch()
+                self.key(53)
+                precondition(!self.driver.panel.isVisible)
+                precondition(self.driver.model.clipboardEntries.count == 2)
+                self.board.releaseGlobally()
+                print("PASS: Settings, explicit clipboard save, filtering, keyboard restore, and search interactions")
+                NSApp.terminate(nil)
             }
         }
     }
@@ -113,5 +150,5 @@ MainActor.assumeIsolated {
 main = out / 'main.swift'
 main.write_text(source + harness.replace('OUTPUT_DIR', str(out)))
 binary = out / 'check'
-subprocess.run(['swiftc', '-o', str(binary), str(main), str(repo / 'Sources/Retriever/SearchIndex.swift')], check=True)
-subprocess.run([str(binary)], check=True, timeout=45)
+subprocess.run(['swiftc', '-o', str(binary), str(main), str(repo / 'Sources/Retriever/SearchIndex.swift'), str(repo / 'Sources/Retriever/ClipboardHistory.swift')], check=True)
+subprocess.run([str(binary)], check=True, timeout=60)

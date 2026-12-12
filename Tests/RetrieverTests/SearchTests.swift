@@ -61,7 +61,7 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(loaded.entries.map(\.path), entries.map(\.path))
         XCTAssertNotNil(loaded.refreshed["Applications"])
     }
-    func testInitialsTyposAliasesAndExactPriority() {
+    func testInitialsTyposAliasesAndRecentOpens() {
         let chrome = SearchEntry(path: "/Applications/Chrome.app", name: "Google Chrome", scope: .applications, aliases: ["Chrome"])
         let calculator = SearchEntry(path: "/Applications/Calculator.app", name: "Calculator", scope: .applications)
         XCTAssertEqual(SearchEngine.results([chrome], query: "gc", scope: nil).map(\.name), ["Google Chrome"])
@@ -70,7 +70,13 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(SearchEngine.score(chrome, query: "chrome"), 500)
         let exact = SearchEntry(path: "/Applications/Cal.app", name: "Cal", scope: .applications)
         let history = [SearchEngine.usageKey("cal", calculator.path): UseRecord(count: 100, lastUsed: Date())]
-        XCTAssertEqual(SearchEngine.results([calculator, exact], query: "cal", scope: nil, usage: history).first?.name, "Cal")
+        XCTAssertEqual(SearchEngine.results([calculator, exact], query: "cal", scope: nil).first?.name, "Cal")
+        XCTAssertEqual(SearchEngine.results([calculator, exact], query: "cal", scope: nil, usage: history).first?.name, "Calculator")
+        XCTAssertEqual(SearchEngine.results([calculator, exact], query: "cal", scope: nil, usage: [
+            SearchEngine.usageKey("cal", calculator.path): UseRecord(count: 100, lastUsed: .distantPast),
+            SearchEngine.usageKey("cal", exact.path): UseRecord(count: 1, lastUsed: Date())
+        ]).first?.name, "Cal")
+        XCTAssertEqual(SearchEngine.results([calculator, exact], query: "calculator", scope: nil, usage: history).map(\.name), ["Calculator"])
         let calendar = SearchEntry(path: "/Applications/Calendar.app", name: "Calendar", scope: .applications)
         let learned = [SearchEngine.usageKey("cal", calendar.path): UseRecord(count: 3, lastUsed: Date())]
         XCTAssertEqual(SearchEngine.results([calculator, calendar], query: "cal", scope: nil, usage: learned).first?.name, "Calendar")
@@ -97,6 +103,52 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(scan.entries.first?.name, "Friendly App")
         XCTAssertEqual(SearchEngine.results(scan.entries, query: "internalname", scope: nil).first?.name, "Friendly App")
     }
+    @MainActor func testFolderTogglesAndPersistence() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("Project Plan.txt")
+        try Data().write(to: file)
+
+        let model = SearchModel()
+        model.persistChanges = false
+        model.snapshot = IndexSnapshot()
+        XCTAssertEqual(model.enabledLocations, [.applications, .downloads])
+        model.addFolder(folder)
+        let location = try XCTUnwrap(model.addedLocations.first?.scope)
+        for _ in 0..<100 {
+            if !model.indexing.contains(location) { break }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertFalse(model.indexing.contains(location))
+        model.query = "project plan"
+        model.chooseScope(location)
+        XCTAssertEqual(model.results.map(\.name), ["Project Plan.txt"])
+        model.setEnabled(false, for: location)
+        XCTAssertNil(model.scope)
+        XCTAssertTrue(model.results.isEmpty)
+        model.setEnabled(true, for: location)
+        XCTAssertEqual(model.results.map(\.name), ["Project Plan.txt"])
+
+        model.setLearning(false)
+        model.snapshot = try JSONDecoder().decode(IndexSnapshot.self, from: JSONEncoder().encode(model.snapshot))
+        XCTAssertFalse(model.learnsFromOpens)
+        XCTAssertTrue(model.enabledLocations.contains(location))
+        XCTAssertEqual(model.addedLocations.first?.scope, location)
+
+        // Overlapping locations show the same file once in All and in either scope.
+        model.snapshot.entries += model.snapshot.entries.map {
+            SearchEntry(path: $0.path, name: $0.name, scope: .desktop)
+        }
+        XCTAssertEqual(model.results.count, 1)
+        model.setEnabled(true, for: .desktop)
+        XCTAssertEqual(model.results.count, 1)
+        model.removeFolder(location)
+        XCTAssertEqual(model.results.map(\.scope), [.desktop])
+        XCTAssertFalse(model.enabledLocations.contains(location))
+        XCTAssertTrue(model.addedLocations.isEmpty)
+    }
+
     @MainActor func testSelectedActionsAndLocalRanking() throws {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".txt")
         try Data("Preview fixture".utf8).write(to: file)
@@ -118,6 +170,11 @@ final class SearchTests: XCTestCase {
         model.open(reveal: true)
         XCTAssertEqual(revealed, file)
         model.resetRanking()
+        XCTAssertNil(model.snapshot.usage)
+        model.setLearning(false)
+        opened = nil
+        model.open()
+        XCTAssertEqual(opened, file)
         XCTAssertNil(model.snapshot.usage)
         model.query = ""
         opened = nil

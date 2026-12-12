@@ -1,15 +1,41 @@
 import Foundation
 
-enum SearchScope: String, Codable, CaseIterable, Sendable {
-    case applications = "Applications", downloads = "Downloads"
+struct SearchScope: RawRepresentable, Codable, Hashable, Sendable {
+    let rawValue: String
+    init(rawValue: String) { self.rawValue = rawValue }
+
+    static let applications = Self(rawValue: "Applications")
+    static let downloads = Self(rawValue: "Downloads")
+    static let desktop = Self(rawValue: "Desktop")
+    static let documents = Self(rawValue: "Documents")
+    static let allCases = [applications, downloads, desktop, documents]
+    static let defaults: Set<Self> = [applications, downloads]
+
+    init(from decoder: Decoder) throws {
+        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
+    }
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
     var roots: [URL] {
+        let files = FileManager.default
         switch self {
         case .applications:
-            return [URL(fileURLWithPath: "/Applications"), URL(fileURLWithPath: "/System/Applications"), FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")]
-        case .downloads:
-            return [FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")]
+            return [URL(fileURLWithPath: "/Applications"), URL(fileURLWithPath: "/System/Applications")]
+                + files.urls(for: .applicationDirectory, in: .userDomainMask).filter { files.fileExists(atPath: $0.path) }
+        case .downloads: return files.urls(for: .downloadsDirectory, in: .userDomainMask)
+        case .desktop: return files.urls(for: .desktopDirectory, in: .userDomainMask)
+        case .documents: return files.urls(for: .documentDirectory, in: .userDomainMask)
+        default: return []
         }
     }
+}
+
+struct AddedLocation: Codable, Sendable {
+    let scope: SearchScope
+    let path: String
+    var name: String { URL(fileURLWithPath: path).lastPathComponent }
 }
 struct SearchEntry: Codable, Identifiable, Sendable {
     var path: String
@@ -20,10 +46,10 @@ struct SearchEntry: Codable, Identifiable, Sendable {
     var bytes: Int64? = nil
     var isDirectory: Bool? = nil
     var id: String { path }
-    var subtitle: String {
+    func subtitle(location: String) -> String {
         if scope == .applications { return "Application" }
         let ext = URL(fileURLWithPath: path).pathExtension.uppercased()
-        var parts = [isDirectory == true ? "Folder" : ext.isEmpty ? "File" : ext, "Downloads"]
+        var parts = [isDirectory == true ? "Folder" : ext.isEmpty ? "File" : ext, location]
         if let bytes, isDirectory != true { parts.append(ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)) }
         if let modified { parts.append(modified.formatted(date: .abbreviated, time: .omitted)) }
         return parts.joined(separator: " · ")
@@ -37,6 +63,9 @@ struct IndexSnapshot: Codable, Sendable {
     var entries: [SearchEntry] = []
     var refreshed: [String: Date] = [:]
     var usage: [String: UseRecord]? = nil
+    var enabledLocations: Set<SearchScope>? = nil
+    var addedLocations: [AddedLocation]? = nil
+    var learnsFromOpens: Bool? = nil
 }
 enum SearchEngine {
     static func normalized(_ text: String) -> String {
@@ -78,20 +107,32 @@ enum SearchEngine {
             return nil
         }.max()
     }
-    static func results(_ entries: [SearchEntry], query: String, scope: SearchScope?, usage: [String: UseRecord] = [:], now: Date = Date()) -> [SearchEntry] {
+    static func results(_ entries: [SearchEntry], query: String, scope: SearchScope?, usage: [String: UseRecord] = [:], enabled: Set<SearchScope>? = nil) -> [SearchEntry] {
         let query = normalized(query)
         guard !query.isEmpty else { return [] }
-        return entries.compactMap { entry -> (SearchEntry, Int, Double)? in
-            guard scope == nil || entry.scope == scope, let score = score(entry, query: query) else { return nil }
-            let record = usage[usageKey(query, entry.path)]
-            let learned = record.map { log2(Double($0.count) + 1) + max(0, 1 - now.timeIntervalSince($0.lastUsed) / (7 * 86400)) } ?? 0
-            return (entry, score, learned)
+        let ranked = entries.compactMap { entry -> (entry: SearchEntry, score: Int, opened: Date)? in
+            guard enabled?.contains(entry.scope) != false, scope == nil || entry.scope == scope,
+                  let score = score(entry, query: query) else { return nil }
+            let opened = usage[usageKey(query, entry.path)]?.lastUsed ?? .distantPast
+            return (entry, score, opened)
         }.sorted {
-            if $0.1 != $1.1 { return $0.1 > $1.1 }
-            if $0.2 != $1.2 { return $0.2 > $1.2 }
-            let order = $0.0.name.localizedStandardCompare($1.0.name)
-            return order == .orderedSame ? $0.0.path < $1.0.path : order == .orderedAscending
-        }.prefix(80).map(\.0)
+            if $0.opened != $1.opened { return $0.opened > $1.opened }
+            if $0.score != $1.score { return $0.score > $1.score }
+            let order = $0.entry.name.localizedStandardCompare($1.entry.name)
+            if order != .orderedSame { return order == .orderedAscending }
+            if $0.entry.path != $1.entry.path { return $0.entry.path < $1.entry.path }
+            if ($0.entry.scope == .applications) != ($1.entry.scope == .applications) {
+                return $0.entry.scope == .applications
+            }
+            return $0.entry.scope.rawValue < $1.entry.scope.rawValue
+        }
+        var seen = Set<String>()
+        var results: [SearchEntry] = []
+        for candidate in ranked where seen.insert(candidate.entry.path).inserted {
+            results.append(candidate.entry)
+            if results.count == 80 { break }
+        }
+        return results
     }
     static func highlightRanges(in name: String, query: String) -> [Range<String.Index>] {
         let terms = query.split(whereSeparator: { $0.isWhitespace })
@@ -117,7 +158,15 @@ enum SearchEngine {
         var entries: [SearchEntry] = []
         var errors: [String] = []
         for root in roots ?? scope.roots {
-            guard fm.fileExists(atPath: root.path) else { continue }
+            do {
+                guard try root.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true else {
+                    errors.append("Not a folder: \(root.lastPathComponent)")
+                    continue
+                }
+            } catch {
+                errors.append("Could not access \(root.lastPathComponent): \(error.localizedDescription)")
+                continue
+            }
             guard let walker = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey, .contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { url, error in
                 let ns = error as NSError
                 let denied = ns.code == NSFileReadNoPermissionError || (ns.domain == NSPOSIXErrorDomain && [1, 13].contains(ns.code))

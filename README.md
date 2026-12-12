@@ -40,18 +40,26 @@ Download both release assets into the same folder before running that command. T
 | Contextual actions | Command–K |
 | Quick Look preview | Command–Y |
 | Copy full path / reset learned ranking | Actions menu |
-| Restrict search | All / Applications / Downloads |
-| Rebuild an index | Index → Refresh next to Applications or Downloads |
+| Restrict search | All, Applications, Downloads, or More for other enabled locations |
+| Rebuild an index | Index → Refresh next to a location |
+| Open clipboard history | Type `/clipboard` and press Return, or choose Clipboard History in the menu bar |
+| Manage folders and ranking | Menu-bar icon → Settings, or Command–Comma in the search panel |
 
-The panel starts with **“Type to find an app or download.”** Results appear only after a non-whitespace character is entered. Clearing the query hides them again; scope and refresh controls remain available. The panel expands downward to fit results, keeping the search field stationary. Names highlight matching characters; paths appear on hover, in Actions, or alongside duplicate names. Downloads show file type, size, and modification date after refreshing their index.
+The panel starts with **“Type to find an app or file.”** Results appear only after a non-whitespace character is entered. Clearing the query hides them again; scope and refresh controls remain available. The panel expands downward to fit results, keeping the search field stationary. Names highlight matching characters; paths appear on hover, in Actions, or alongside duplicate names. File results show their type, location, size, and modification date when available.
 
-The first launch indexes `/Applications`, `/System/Applications`, `~/Applications`, and `~/Downloads`. Downloads includes nested folders. Hidden files and package internals are skipped; application bundles are treated as single results.
+Applications and Downloads are enabled by default. Open Settings to enable Desktop or Documents, or use **Add Folder…** to choose another location, such as a project folder or a folder in iCloud Drive. **All** searches every enabled location. Select **Choose Folder** when the sandboxed build needs access. Each location can be refreshed independently. Folder scans include nested folders and skip hidden files and package contents.
 
 Later launches reuse the saved index. **Refresh after installing, moving, or deleting files.** If Option–Space is already used by another app, use the menu bar or free the shortcut.
 
+## Clipboard history
+
+Copy text with Command–C, open Clipboard History, and choose **Save Clipboard** to add it to the list. Retriever keeps the most recent 50 distinct saved items on this Mac, including across restarts. To reuse one, filter the list, select the item, and press Return. Use Command–V in the destination app.
+
+**Clear History** in the clipboard options menu empties the saved list. Your current clipboard stays available.
+
 ## How search works
 
-Retriever scans directories using Foundation’s `FileManager`, then searches the in-memory index. It matches filenames, ignoring case and accents. For normal filename matches, every query word must occur in the name. Exact names and aliases rank first, followed by prefixes and other substring matches. Application searches also support initials (`gc` for Google Chrome) and one-edit typos in words of four or more characters (`chorme` for Chrome). Typo matching is deliberately limited to applications. Within each matching tier, locally stored frequency and recency for that query rank the applications or files you actually open; alphabetical ordering breaks remaining ties. Exact matches always outrank learned preferences. Reset learning in Actions or Index. Up to 80 results are displayed.
+Retriever scans directories using Foundation’s `FileManager`, then searches the in-memory index. It matches filenames, ignoring case and accents. For normal filename matches, every query word must occur in the name. Exact names and aliases rank first, followed by prefixes and other substring matches. Application searches also support initials (`gc` for Google Chrome) and one-edit typos in words of four or more characters (`chorme` for Chrome). Typo matching is deliberately limited to applications. With **Learn from what I open** enabled, the most recently opened result for a query comes first when it still matches that query. Turn learning off in Settings to use filename ranking alone, or choose **Reset Learned Ranking** to clear the local history. Up to 80 results are displayed.
 
 Application indexing uses the bundle display name or Finder-visible name, retaining the bundle filename and bundle name as searchable aliases. There is no file-content search. After upgrading from 0.2.x, refresh both indexes once to populate display-name aliases and file metadata.
 
