@@ -27,7 +27,7 @@ for variant in ["Original", "Fixed", "Dark", "Accessible"]:
         code = code.replace(needle, "ForEach(Array(model.results.enumerated()), id: \\.element.id) { index, entry in")
         code = code.replace(".id(entry.id)", ".id(index)")
     if variant != "Original":
-        code = code.replace('scope: .applications) }', 'scope: .applications) } + [SearchEntry(path: "/Downloads/__init__.py", name: "__init__.py", scope: .downloads), SearchEntry(path: "/Downloads/chrome-installer.dmg", name: "chrome-installer.dmg", scope: .downloads)]', 1)
+        code = code.replace('scope: .applications) }', 'scope: .applications) } + [SearchEntry(path: "/Downloads/__init__.py", name: "__init__.py", scope: .downloads), SearchEntry(path: "/Downloads/chrome-installer.dmg", name: "chrome-installer.dmg", scope: .downloads), SearchEntry(path: "/Downloads/dark mode wallpaper.png", name: "dark mode wallpaper.png", scope: .downloads)]', 1)
     if variant == "Accessible":
         code = code.replace('@Environment(\\.accessibilityReduceTransparency) private var reduceTransparency', 'private let reduceTransparency = true')
         code = code.replace('@Environment(\\.accessibilityReduceMotion) private var reduceMotion', 'private let reduceMotion = true')

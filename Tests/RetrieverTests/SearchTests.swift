@@ -103,6 +103,29 @@ final class SearchTests: XCTestCase {
         XCTAssertEqual(scan.entries.first?.name, "Friendly App")
         XCTAssertEqual(SearchEngine.results(scan.entries, query: "internalname", scope: nil).first?.name, "Friendly App")
     }
+    @MainActor func testAppearanceQueriesAndReturnTarget() {
+        let model = SearchModel()
+        model.persistChanges = false
+        model.snapshot = IndexSnapshot(entries: [
+            SearchEntry(path: "/Downloads/dark mode wallpaper.png", name: "dark mode wallpaper.png", scope: .downloads)
+        ])
+        var opened: URL?
+        model.launchURL = { opened = $0; return true }
+        for query in ["appearance", "dark", "dark mode", "how to change to dark mode", "How do I switch to Dark Mode?"] {
+            model.query = query
+            XCTAssertEqual(model.results.first?.id, SearchEntry.appearance.id, query)
+            opened = nil
+            model.acceptSelection()
+            XCTAssertEqual(opened?.absoluteString, "x-apple.systempreferences:com.apple.Appearance-Settings.extension")
+        }
+        model.query = "dark mode wallpaper.png"
+        XCTAssertEqual(model.results.map(\.name), ["dark mode wallpaper.png"])
+        model.query = "dark mode"
+        model.chooseScope(.downloads)
+        XCTAssertEqual(model.results.map(\.name), ["dark mode wallpaper.png"])
+        model.chooseScope(.applications)
+        XCTAssertTrue(model.results.isEmpty)
+    }
     @MainActor func testFolderTogglesAndPersistence() async throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

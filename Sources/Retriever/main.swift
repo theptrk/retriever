@@ -115,8 +115,9 @@ final class SearchModel: ObservableObject {
         }
     }
     var results: [SearchEntry] {
-        SearchEngine.results(snapshot.entries, query: query, scope: scope,
-                             usage: learnsFromOpens ? snapshot.usage ?? [:] : [:], enabled: enabledLocations)
+        SearchEngine.results([.appearance] + snapshot.entries, query: query, scope: scope,
+                             usage: learnsFromOpens ? snapshot.usage ?? [:] : [:],
+                             enabled: enabledLocations.union([.systemSettings]))
     }
     var selectedEntry: SearchEntry? { !showingClipboard && !isClipboardCommand && results.indices.contains(selected) ? results[selected] : nil }
     var hasQuery: Bool { !SearchEngine.normalized(query).isEmpty }
@@ -138,7 +139,7 @@ final class SearchModel: ObservableObject {
     }
     func resetRanking() { snapshot.usage = nil; selected = 0; save(); notice = "Learned ranking reset"; actionsOpen = false }
     func copyPath() {
-        guard let entry = selectedEntry else { return }
+        guard let entry = selectedEntry, !entry.isSystemSetting else { return }
         writePath(entry.path)
         actionsOpen = false; notice = "Path copied"
     }
@@ -222,7 +223,7 @@ final class SearchModel: ObservableObject {
         setEnabled(false, for: scope)
     }
     func quickLook() {
-        guard let entry = selectedEntry else { return }
+        guard let entry = selectedEntry, !entry.isSystemSetting else { return }
         let folder = beginAccess(entry)
         guard FileManager.default.fileExists(atPath: entry.path) else {
             folder?.stopAccessingSecurityScopedResource(); message = "This item moved or was deleted. Refresh its folder index."; return
@@ -284,15 +285,19 @@ final class SearchModel: ObservableObject {
         }
     }
     func open(reveal: Bool = false) {
-        let items = results
-        guard items.indices.contains(selected) else { return }
-        let entry = items[selected]
-        let accessedFolder = beginAccess(entry)
-        defer { accessedFolder?.stopAccessingSecurityScopedResource() }
-        let url = URL(fileURLWithPath: items[selected].path)
-        guard FileManager.default.fileExists(atPath: url.path) else { message = "This item moved or was deleted. Refresh its folder index."; return }
-        if reveal { revealURL(url) }
-        else if !launchURL(url) { message = "Could not open this item."; return }
+        guard let entry = selectedEntry else { return }
+        if entry.isSystemSetting {
+            guard !reveal, entry.id == SearchEntry.appearance.id,
+                  let url = URL(string: entry.path) else { return }
+            guard launchURL(url) else { message = "Could not open Appearance in System Settings."; return }
+        } else {
+            let accessedFolder = beginAccess(entry)
+            defer { accessedFolder?.stopAccessingSecurityScopedResource() }
+            let url = URL(fileURLWithPath: entry.path)
+            guard FileManager.default.fileExists(atPath: url.path) else { message = "This item moved or was deleted. Refresh its folder index."; return }
+            if reveal { revealURL(url) }
+            else if !launchURL(url) { message = "Could not open this item."; return }
+        }
         if !reveal && learnsFromOpens {
             let key = SearchEngine.usageKey(query, entry.path)
             var record = snapshot.usage?[key] ?? UseRecord()
@@ -362,10 +367,14 @@ struct ResultRow: View {
     }
     var body: some View {
         HStack(spacing: 12) {
-            Image(nsImage: NSWorkspace.shared.icon(forFile: entry.path)).resizable().frame(width: 30, height: 30)
+            if entry.isSystemSetting {
+                Image(systemName: "gearshape").font(.system(size: 20)).frame(width: 30, height: 30)
+            } else {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: entry.path)).resizable().frame(width: 30, height: 30)
+            }
             VStack(alignment: .leading, spacing: 3) {
                 title.font(.system(size: 14)).lineLimit(1)
-                Text(duplicate ? entry.path : entry.subtitle(location: location)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                Text(duplicate && !entry.isSystemSetting ? entry.path : entry.subtitle(location: location)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
             Spacer()
             if selected { Image(systemName: "return").font(.system(size: 11)).foregroundStyle(.secondary) }
@@ -373,7 +382,7 @@ struct ResultRow: View {
         .padding(.horizontal, 12).frame(height: 56)
         .background(selected ? Color.accentColor.opacity(0.18) : hovered ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(selected ? Color.accentColor.opacity(0.55) : .clear, lineWidth: 1))
-        .contentShape(Rectangle()).onHover { hovered = $0 }.help(entry.path)
+        .contentShape(Rectangle()).onHover { hovered = $0 }.help(entry.isSystemSetting ? "Open Appearance in System Settings" : entry.path)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -400,9 +409,9 @@ struct SearchView: View {
         HStack(spacing: 12) {
             Image(systemName: model.showingClipboard ? "list.clipboard" : "magnifyingglass")
                 .foregroundStyle(.secondary)
-            TextField(model.showingClipboard ? "Find copied text…" : "Search apps and files…", text: $model.query)
+            TextField(model.showingClipboard ? "Find copied text…" : "Search apps, files, and settings…", text: $model.query)
                 .textFieldStyle(.plain).font(.system(size: 23)).focused($focused)
-                .accessibilityLabel(model.showingClipboard ? "Search clipboard history" : "Search apps and files")
+                .accessibilityLabel(model.showingClipboard ? "Search clipboard history" : "Search apps, files, and settings")
             if model.hasQuery {
                 Button { model.query = ""; focused = true } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -451,7 +460,7 @@ struct SearchView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }.buttonStyle(.plain).padding(.horizontal, 22).frame(height: 60)
             } else if !model.hasQuery {
-                Text("Type to find an app or file.").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("Type to find an app, file, or setting.").font(.system(size: 12)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity).frame(height: 50)
             } else if results.isEmpty {
                 VStack(spacing: 12) {
@@ -474,9 +483,11 @@ struct SearchView: View {
                                     .onTapGesture { model.selected = index; model.open() }
                                     .contextMenu {
                                         Button("Open") { model.selected = index; model.open() }
-                                        Button("Reveal in Finder") { model.selected = index; model.open(reveal: true) }
-                                        Button("Quick Look") { model.selected = index; model.quickLook() }
-                                        Button("Copy Path") { model.selected = index; model.copyPath() }
+                                        if !entry.isSystemSetting {
+                                            Button("Reveal in Finder") { model.selected = index; model.open(reveal: true) }
+                                            Button("Quick Look") { model.selected = index; model.quickLook() }
+                                            Button("Copy Path") { model.selected = index; model.copyPath() }
+                                        }
                                     }.id(entry.id)
                             }
                         }.padding(8)
@@ -572,12 +583,15 @@ struct SearchView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let entry = model.selectedEntry {
                 Text(entry.name).font(.headline)
-                Text(entry.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(entry.isSystemSetting ? "System Settings" : entry.path)
+                    .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
                 Divider()
                 Button("Open                         ↵") { model.open() }.keyboardShortcut(.defaultAction)
-                Button("Reveal in Finder      ⌘↵") { model.open(reveal: true) }.keyboardShortcut(.return, modifiers: .command)
-                Button("Quick Look               ⌘Y") { model.quickLook() }.keyboardShortcut("y", modifiers: .command)
-                Button("Copy Path") { model.copyPath() }
+                if !entry.isSystemSetting {
+                    Button("Reveal in Finder      ⌘↵") { model.open(reveal: true) }.keyboardShortcut(.return, modifiers: .command)
+                    Button("Quick Look               ⌘Y") { model.quickLook() }.keyboardShortcut("y", modifiers: .command)
+                    Button("Copy Path") { model.copyPath() }
+                }
                 Divider()
                 Button("Reset Learned Ranking") { model.resetRanking() }
             }

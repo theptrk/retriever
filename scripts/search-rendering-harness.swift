@@ -3,7 +3,7 @@
     let model = SearchModel()
     var steps: [(String, String)] {
         "VARIANT" == "Original" ? [("BEFORE", "a"), ("AFTER", "Doing")] :
-            [("EMPTY", ""), ("WHITESPACE", "   "), ("FIRST", "D"), ("AFTER", "Doing"), ("CLEARED", ""), ("MISSING", "zzzzmissing"), ("CHROME_ALL", "chrome"), ("CHROME_APPS", "chrome"), ("CHROME_DOWNLOADS", "chrome"), ("DOWNLOAD_FILE", "__init__"), ("APPS_EXCLUDE_FILE", "__init__"), ("CHROME_RETURN", "chrome")]
+            [("EMPTY", ""), ("WHITESPACE", "   "), ("FIRST", "D"), ("AFTER", "Doing"), ("CLEARED", ""), ("MISSING", "zzzzmissing"), ("CHROME_ALL", "chrome"), ("CHROME_APPS", "chrome"), ("CHROME_DOWNLOADS", "chrome"), ("DOWNLOAD_FILE", "__init__"), ("APPS_EXCLUDE_FILE", "__init__"), ("CHROME_RETURN", "chrome"), ("SETTING_NAME", "appearance"), ("SETTING_SHORT", "dark"), ("SETTING_ALIAS", "dark mode"), ("SETTING_QUESTION", "how to change to dark mode"), ("SETTING_FILE", "dark mode wallpaper.png")]
     }
     func inspect(_ phase: String) {
         let view = window.contentView!
@@ -19,7 +19,15 @@
         print("PHASE", phase, "RESULTS", model.results.map(\.name), "RENDERED", text)
         try! bitmap.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "OUTPUT_DIR/VARIANT-\(phase).png"))
         fflush(stdout)
-        if phase.hasPrefix("CHROME") || ["DOWNLOAD_FILE", "APPS_EXCLUDE_FILE"].contains(phase) {
+        if phase.hasPrefix("SETTING_") {
+            if phase == "SETTING_FILE" {
+                precondition(model.results.map(\.name) == ["dark mode wallpaper.png"])
+                precondition(!text.contains("Appearance"))
+            } else {
+                precondition(model.results.first?.id == SearchEntry.appearance.id)
+                precondition(text.contains("Appearance") && text.contains("System Settings"))
+            }
+        } else if phase.hasPrefix("CHROME") || ["DOWNLOAD_FILE", "APPS_EXCLUDE_FILE"].contains(phase) {
             let expected: [String]
             switch phase {
             case "CHROME_ALL": expected = ["Google Chrome", "chrome-installer.dmg"]
@@ -47,7 +55,7 @@
             precondition(text.contains(expected) && !text.contains(unexpected))
         } else if ["EMPTY", "WHITESPACE", "CLEARED"].contains(phase) {
             precondition(model.results.isEmpty)
-            precondition(text.contains("Type to find an app or file"))
+            precondition(text.contains("Type to find an app, file, or setting"))
             precondition(!text.contains("No matches"))
             for entry in model.snapshot.entries { precondition(!text.contains(entry.name)) }
             precondition(text.contains("Index") && text.contains("Applications") && text.contains("Downloads"))
@@ -60,7 +68,7 @@
     func runStep(_ index: Int) {
         guard index < steps.count else { finish(); return }
         switch steps[index].0 {
-        case "CHROME_ALL": model.scope = nil
+        case "CHROME_ALL", "SETTING_NAME": model.scope = nil
         case "CHROME_APPS", "APPS_EXCLUDE_FILE", "CHROME_RETURN": model.scope = .applications
         case "CHROME_DOWNLOADS", "DOWNLOAD_FILE": model.scope = .downloads
         default: break

@@ -3,7 +3,7 @@
 > [!TIP]
 > **Build it yourself with AI:** [Read the prompt to recreate Retriever](prompt-to-recreate.md), including the search and UI regression tests that prevent stale results.
 
-A small native macOS menu-bar app for finding applications and downloads. It keeps its own local filename index, with no Spotlight dependency, server, account, or third-party packages.
+A small native macOS menu-bar app for finding applications, files, and common settings. It keeps its own local filename index, with no Spotlight dependency, server, account, or third-party packages.
 
 ## Download and install
 
@@ -45,11 +45,15 @@ Download both release assets into the same folder before running that command. T
 | Open clipboard history | Type `/clipboard` and press Return, or choose Clipboard History in the menu bar |
 | Manage folders and ranking | Menu-bar icon → Settings, or Command–Comma in the search panel |
 
-The panel starts with **“Type to find an app or file.”** Results appear only after a non-whitespace character is entered. Clearing the query hides them again; scope and refresh controls remain available. The panel expands downward to fit results, keeping the search field stationary. Names highlight matching characters; paths appear on hover, in Actions, or alongside duplicate names. File results show their type, location, size, and modification date when available.
+The panel starts with **“Type to find an app, file, or setting.”** Results appear only after a non-whitespace character is entered. Clearing the query hides them again; scope and refresh controls remain available. The panel expands downward to fit results, keeping the search field stationary. Names highlight matching characters; paths appear on hover, in Actions, or alongside duplicate names. File results show their type, location, size, and modification date when available.
 
 Applications and Downloads are enabled by default. Open Settings to enable Desktop or Documents, or use **Add Folder…** to choose another location, such as a project folder or a folder in iCloud Drive. **All** searches every enabled location. Select **Choose Folder** when the sandboxed build needs access. Each location can be refreshed independently. Folder scans include nested folders and skip hidden files and package contents.
 
 Later launches reuse the saved index. **Refresh after installing, moving, or deleting files.** If Option–Space is already used by another app, use the menu bar or free the shortcut.
+
+## Find Appearance settings
+
+In **All**, type `appearance`, `dark`, `dark mode`, or `how to change to dark mode` and press Return on **Appearance**. Retriever opens the Appearance pane so you can choose Light, Dark, or Auto.
 
 ## Clipboard history
 

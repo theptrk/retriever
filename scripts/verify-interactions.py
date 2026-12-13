@@ -132,6 +132,21 @@ harness = r'''
                 self.key(53)
                 precondition(!self.driver.panel.isVisible)
                 precondition(self.driver.model.clipboardEntries.count == 2)
+                self.driver.showSearch()
+                self.driver.model.query = "how to change to dark mode"
+                precondition(self.driver.model.selectedEntry?.id == SearchEntry.appearance.id)
+                if ProcessInfo.processInfo.environment["RETRIEVER_CHECK_APPEARANCE_LIVE"] == "1" {
+                    self.driver.model.launchURL = { url in
+                        let opened = NSWorkspace.shared.open(url)
+                        precondition(opened, "macOS declined the Appearance link")
+                        return opened
+                    }
+                }
+                self.key(36)
+                precondition(!self.driver.panel.isVisible)
+                if ProcessInfo.processInfo.environment["RETRIEVER_CHECK_APPEARANCE_LIVE"] != "1" {
+                    precondition(self.opened?.absoluteString == SearchEntry.appearance.path)
+                }
                 self.board.releaseGlobally()
                 print("PASS: Settings, explicit clipboard save, filtering, keyboard restore, and search interactions")
                 NSApp.terminate(nil)

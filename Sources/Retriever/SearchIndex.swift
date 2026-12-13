@@ -8,6 +8,7 @@ struct SearchScope: RawRepresentable, Codable, Hashable, Sendable {
     static let downloads = Self(rawValue: "Downloads")
     static let desktop = Self(rawValue: "Desktop")
     static let documents = Self(rawValue: "Documents")
+    static let systemSettings = Self(rawValue: "System Settings")
     static let allCases = [applications, downloads, desktop, documents]
     static let defaults: Set<Self> = [applications, downloads]
 
@@ -46,7 +47,15 @@ struct SearchEntry: Codable, Identifiable, Sendable {
     var bytes: Int64? = nil
     var isDirectory: Bool? = nil
     var id: String { path }
+    var isSystemSetting: Bool { scope == .systemSettings }
+    static let appearance = Self(
+        path: "x-apple.systempreferences:com.apple.Appearance-Settings.extension",
+        name: "Appearance",
+        scope: .systemSettings,
+        aliases: ["Dark", "Dark Mode", "Light Mode"]
+    )
     func subtitle(location: String) -> String {
+        if isSystemSetting { return "System Settings · Light, Dark, and Auto" }
         if scope == .applications { return "Application" }
         let ext = URL(fileURLWithPath: path).pathExtension.uppercased()
         var parts = [isDirectory == true ? "Folder" : ext.isEmpty ? "File" : ext, location]
@@ -95,6 +104,7 @@ enum SearchEngine {
         return true
     }
     static func score(_ entry: SearchEntry, query: String) -> Int? {
+        if entry.isSystemSetting { return settingsScore(entry, query: query) }
         let terms = query.split(separator: " ").map(String.init)
         return ([entry.name] + (entry.aliases ?? [])).compactMap { candidate -> Int? in
             let name = normalized(candidate)
@@ -106,6 +116,20 @@ enum SearchEngine {
             if query.count >= 4 && !query.contains(" ") && name.split(separator: " ").contains(where: { oneEdit(query, String($0)) }) { return 100 }
             return nil
         }.max()
+    }
+    private static func settingsScore(_ entry: SearchEntry, query: String) -> Int? {
+        guard query.count >= 3 else { return nil }
+        let names = ([entry.name] + (entry.aliases ?? [])).map(normalized)
+        let phrase = query.trimmingCharacters(in: CharacterSet(charactersIn: "?!"))
+            .trimmingCharacters(in: .whitespaces)
+        if names.contains(phrase) { return 550 }
+        for prefix in ["how to ", "how do i ", "how can i "] where phrase.hasPrefix(prefix) {
+            let request = String(phrase.dropFirst(prefix.count))
+            for action in ["change to ", "switch to ", "turn on ", "enable ", "open "] where request.hasPrefix(action) {
+                if names.contains(String(request.dropFirst(action.count))) { return 550 }
+            }
+        }
+        return names.contains(where: { $0.hasPrefix(query) }) ? 400 : nil
     }
     static func results(_ entries: [SearchEntry], query: String, scope: SearchScope?, usage: [String: UseRecord] = [:], enabled: Set<SearchScope>? = nil) -> [SearchEntry] {
         let query = normalized(query)
