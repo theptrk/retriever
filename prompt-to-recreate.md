@@ -4,18 +4,18 @@ Copy the prompt below into your coding assistant. This is a specification for re
 
 ---
 
-Build **Retriever**, a native macOS menu-bar application for quickly finding and opening applications and downloaded files.
+Build **Retriever**, a native macOS menu-bar application for quickly finding and opening applications, downloaded files, and macOS settings.
 
 ## Features
 
 - A menu-bar icon that opens a search panel.
 - A global **Option–Space** shortcut that toggles the panel.
-- Start with an empty state: **“Type to find an app or download.”** Show no results for empty or whitespace-only queries, and hide results again when the query is cleared. Keep scope and refresh controls visible.
-- Search scopes: **All**, **Applications**, **Downloads**.
+- Start with an empty state: **“Type to find an app, file, or setting.”** Show no results for empty or whitespace-only queries, and hide results again when the query is cleared. Keep scope and refresh controls visible.
+- Search scopes: **All**, **Applications**, **Downloads**, and **Settings**. Include macOS settings in **All**.
 - Explicit controls to refresh the Applications and Downloads indexes independently.
 - Index `/Applications`, `/System/Applications`, `~/Applications`, and `~/Downloads`.
-- Display each result’s icon, name, and path.
-- Arrow keys select; Return opens; Command–Return reveals in Finder; Escape closes. Clicking a result opens it.
+- Display each result’s icon and name. Show the path for app and file results and the System Settings pane for settings results.
+- Arrow keys select; Return opens; Command–Return reveals app and file results in Finder; Escape closes. Clicking a result opens it. Opening a settings result takes the user to its System Settings pane.
 - Save the index locally and restore it on launch.
 - Keep indexing off the main thread and display indexing status and access errors.
 
@@ -24,6 +24,8 @@ Build **Retriever**, a native macOS menu-bar application for quickly finding and
 Use Swift, SwiftUI, and AppKit. Search a local filename index without depending on Spotlight, a backend, an account, or third-party packages.
 
 Match case-insensitively and accent-insensitively. Require every query word to match. Rank exact names first, prefixes second, and other substring matches third, with deterministic alphabetical ordering. Limit displayed results to a reasonable number, such as 80.
+
+Support common settings aliases and spelling variants. The query `dark` should find **Appearance**, where the user can choose **Dark**. The query `wifi` should find **Wi-Fi** without requiring the hyphen.
 
 Treat `.app` bundles as single applications. Do not index their internal files as separate applications. Support the Finder-visible application name when it differs from the bundle filename, retaining the filename as a searchable alias. Skip hidden files and package internals. Downloads should include nested files and folders.
 
@@ -66,6 +68,7 @@ Do not claim success based only on search-function tests.
 6. Exercise clearing the query, changing scopes, refreshing while searching, and zero-result searches.
 7. For a reported bug, reproduce it first and verify the fix against that reproduction. Distinguish confirmed findings from hypotheses.
 8. Verify the packaged build’s executable, version, architecture and signature, and confirm that the published download is accessible.
+9. Run `dark` and `wifi` in both **Settings** and **All**. Check that search returns the expected setting, the rendered row shows the correct pane, and pressing Return opens **Appearance** or **Wi-Fi**, respectively.
 
 ## Delivery
 
